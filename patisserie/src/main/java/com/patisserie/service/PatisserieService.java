@@ -11,7 +11,9 @@ import com.patisserie.model.Vente;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public class PatisserieService {
@@ -93,18 +95,27 @@ public class PatisserieService {
                         "Aucun employe trouve avec l'identifiant " + id));
     }
 
-public boolean LoginEstUnique (String login) {
+
+
+
+public boolean loginEstUnique (String login) {
     if (login == null || login.isBlank()){
         throw new IllegalArgumentException("le login ne peut pas etre vide");
     }
     return employes.stream()
-                .noneMatch(employe -> employe.getLogin().equals(login));
+                .noneMatch(employe -> Objects.equals(employe.getLogin(), login));
     }
+
+
+
+
+
+
 
 public Employe connecterEmploye(String login, String motDePasse){
         
     if (login == null || login.isBlank()){
-        throw new IllegalArgumentException("Le login ne peut pas etre vide";
+        throw new IllegalArgumentException("Le login ne peut pas etre vide");
     }
     if (motDePasse == null || motDePasse.isBlank()){
         throw new IllegalArgumentException("Le mot de passe ne peut pas etre vide");
@@ -174,7 +185,7 @@ public Employe connecterEmploye(String login, String motDePasse){
 
         ingredients.add(ingredient);
     }
-ù
+
 
     public List<Ingredient> listerIngredients() {
         return List.copyOf(ingredients);
@@ -214,6 +225,8 @@ public Employe connecterEmploye(String login, String motDePasse){
         ingredient.setQuantiteStock(nouvelleQuantite);
     }
 
+
+
 public Vente enregistrerVente(Employe employe, Vente vente) {
         if (employe == null) {
             throw new IllegalArgumentException("L'employe est obligatoire");
@@ -236,6 +249,7 @@ public Vente enregistrerVente(Employe employe, Vente vente) {
         verifierStocksPourVente(vente);
         modifierStocksApresVente(vente);
 
+        vente.setId(nextVenteId());
         vente.setCaissier(employe);
 
         if (vente.getDate() == null) {
@@ -247,6 +261,9 @@ public Vente enregistrerVente(Employe employe, Vente vente) {
     }
 
      private void verifierStocksPourVente(Vente vente) {
+
+        Map<Produit, Integer>  quantitesParProduit = new LinkedHashMap<>();
+        
         for (LigneVente ligne : vente.getLignes()) {
             if (ligne == null) {
                 throw new IllegalArgumentException("Une ligne de vente est invalide");
@@ -260,14 +277,29 @@ public Vente enregistrerVente(Employe employe, Vente vente) {
                 throw new IllegalArgumentException(
                         "La quantite vendue doit etre positive");
             }
+            //La méthode merge() permet d'ajouter une valeur à une clé dans une Map.
+            quantitesParProduit.merge(ligne.getProduit(), ligne.getQuantite(), Integer::sum);
+        }
 
-            Produit produit = ligne.getProduit();
 
-            if (!produit.peutVendre(ligne.getQuantite())) {
-                throw new IllegalArgumentException(
-                        "Stock insuffisant pour " + produit.getNom()
-                        + ". Stock disponible : " + produit.getQuantiteStock());
+        for (Map.Entry<Produit, Integer> a : quantitesParProduit.entrySet()) {
+        Produit produit = a.getKey();
+        int quantiteTotale = a.getValue();
+
+        if (!produit.peutVendre(quantiteTotale)) {
+            throw new IllegalArgumentException(
+                    "Stock insuffisant pour " + produit.getNom()
+                    + ". Stock disponible : " + produit.getQuantiteStock()
+                    + ", quantite demandee : " + quantiteTotale);
             }
+        }
+    }
+
+
+
+    private void modifierStocksApresVente(Vente vente) {
+        for (LigneVente ligne : vente.getLignes()) {
+            ligne.getProduit().retirerDuStock(ligne.getQuantite());
         }
     }
 
@@ -318,10 +350,9 @@ public Vente enregistrerVente(Employe employe, Vente vente) {
     }
 
 
-    
-        private void verifierIngredientsPourProduction(
-            Produit produit,
-            int quantiteProduite) {
+
+        private void verifierIngredientsPourProduction(Produit produit, int quantiteProduite) {
+         Map<Ingredient, Double> besoinsParIngredient = new LinkedHashMap<>();
 
         for (LigneRecette ligne : produit.getRecette()) {
             if (ligne == null) {
@@ -335,14 +366,19 @@ public Vente enregistrerVente(Employe employe, Vente vente) {
                         "Une ligne de recette ne contient aucun ingredient");
             }
 
-            double quantiteNecessaire =
-                    ligne.getQuantiteNecessaire() * quantiteProduite;
+            double quantiteNecessaire = ligne.getQuantiteNecessaire() * quantiteProduite;
+            besoinsParIngredient.merge(ingredient, quantiteNecessaire, Double::sum);
+        }
+        
+        for (Map.Entry<Ingredient, Double> a : besoinsParIngredient.entrySet()) {
+        Ingredient ingredient = a.getKey();
+        double quantiteTotale = a.getValue();
 
-            if (!ingredient.stockSuffisant(quantiteNecessaire)) {
-                throw new IllegalArgumentException(
-                        "Stock insuffisant pour " + ingredient.getNom()
-                        + ". Quantite necessaire : " + quantiteNecessaire
-                        + " " + ingredient.getUnite());
+        if (!ingredient.stockSuffisant(quantiteTotale)) {
+            throw new IllegalArgumentException(
+                    "Stock insuffisant pour " + ingredient.getNom()
+                    + ". Quantite necessaire : " + quantiteTotale
+                    + " " + ingredient.getUnite());
             }
         }
     }
@@ -361,84 +397,24 @@ public Vente enregistrerVente(Employe employe, Vente vente) {
     }
 
 
+    private int nextVenteId(){
+
+        return ventes.stream()
+                .mapToInt(Vente::getId)
+                .max()
+                .orElse(0) + 1;
+    }
+
+    private int nextProductionId() {
+
+        return productions.stream()
+                .mapToInt(Production::getId)
+                .max()
+                .orElse(0) + 1;
+    }
+
+        public List<Production> listerProductions() {
+        return List.copyOf(productions);
+    }
+    }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-}
